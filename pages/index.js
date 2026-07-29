@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 function formatDate(isoDate) {
   if (!isoDate) return "";
@@ -20,6 +20,23 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/status")
+      .then((res) => res.json())
+      .then((data) => setConnected(data.connected))
+      .finally(() => setCheckingStatus(false));
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("error")) {
+      setError(`Spotify connection failed: ${params.get("error")}`);
+    }
+    if (params.get("connected") || params.get("error")) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
 
   async function handleFetch(e) {
     e.preventDefault();
@@ -34,7 +51,10 @@ export default function Home() {
         body: JSON.stringify({ playlistUrl }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Something went wrong");
+      if (!res.ok) {
+        if (data.code === "NOT_CONNECTED") setConnected(false);
+        throw new Error(data.error || "Something went wrong");
+      }
       if (data.tracks.length === 0) throw new Error("No tracks found in that playlist");
       setTracks(data.tracks);
       if (!count) setCount(String(data.tracks.length));
@@ -57,6 +77,18 @@ export default function Home() {
   return (
     <main style={styles.main}>
       <h1 style={styles.h1}>Spotify Playlist → Song List</h1>
+
+      {!checkingStatus && !connected && (
+        <div style={styles.connectBox}>
+          <p>Spotify now requires you to log in to read playlist tracks.</p>
+          <a href="/api/login" style={styles.button}>
+            Connect to Spotify
+          </a>
+        </div>
+      )}
+
+      {connected && <p style={styles.connectedNote}>✓ Connected to Spotify</p>}
+
       <form onSubmit={handleFetch} style={styles.form}>
         <label style={styles.label}>
           Spotify playlist URL
@@ -92,7 +124,7 @@ export default function Home() {
           </label>
         </div>
 
-        <button style={styles.button} type="submit" disabled={loading}>
+        <button style={styles.button} type="submit" disabled={loading || !connected}>
           {loading ? "Fetching..." : "Fetch tracks"}
         </button>
       </form>
@@ -147,6 +179,24 @@ const styles = {
     borderRadius: 6,
     cursor: "pointer",
     width: "fit-content",
+    textDecoration: "none",
+    display: "inline-block",
+  },
+  connectBox: {
+    background: "#fff3cd",
+    border: "1px solid #ffe69c",
+    borderRadius: 8,
+    padding: "1rem",
+    marginBottom: "1.5rem",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.75rem",
+    alignItems: "flex-start",
+  },
+  connectedNote: {
+    color: "#1DB954",
+    fontSize: "0.9rem",
+    marginBottom: "1rem",
   },
   error: { color: "#c0392b", marginTop: "1rem" },
   outputBlock: { marginTop: "2rem" },
