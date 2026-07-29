@@ -8,7 +8,7 @@ function formatDate(isoDate) {
 
 function buildOutput({ count, date, tracks }) {
   const header = `Choose ${count} by ${formatDate(date)}:`;
-  const lines = tracks.map((t) => `• ${t.title}`);
+  const lines = tracks.map((t) => `• ${t.title} - ${t.artist}`);
   return [header, ...lines].join("\n");
 }
 
