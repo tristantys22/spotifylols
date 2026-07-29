@@ -2,12 +2,12 @@ import { useState, useEffect } from "react";
 
 function formatDate(isoDate) {
   if (!isoDate) return "";
-  const [year, month, day] = isoDate.split("-");
-  return `${day}/${month}/${year}`;
+  const [, month, day] = isoDate.split("-");
+  return `${day}/${month}`;
 }
 
 function buildOutput({ count, date, tracks }) {
-  const header = `Choose ${count} by ${formatDate(date)}:`;
+  const header = `Choose ${count} songs from the list and put an emoji beside it (e.g. Shut Up and Dance - WALK THE MOON 🔥) by ${formatDate(date)}`;
   const lines = tracks.map((t) => `• ${t.title} - ${t.artist}`);
   return [header, ...lines].join("\n");
 }
