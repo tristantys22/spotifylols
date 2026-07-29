@@ -1,15 +1,20 @@
 import { useState } from "react";
 
-function buildOutput({ count, artist, date, tracks }) {
-  const header = `CHOOSE ${count} SONGS BY ${artist.toUpperCase()}!! (${date})`;
-  const lines = tracks.map((t) => `• ${t.title} - ${t.artist}`);
+function formatDate(isoDate) {
+  if (!isoDate) return "";
+  const [year, month, day] = isoDate.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+function buildOutput({ count, date, tracks }) {
+  const header = `Choose ${count} by ${formatDate(date)}:`;
+  const lines = tracks.map((t) => `• ${t.title}`);
   return [header, ...lines].join("\n");
 }
 
 export default function Home() {
   const [playlistUrl, setPlaylistUrl] = useState("");
   const [count, setCount] = useState("");
-  const [artist, setArtist] = useState("");
   const [date, setDate] = useState("");
   const [tracks, setTracks] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -33,19 +38,7 @@ export default function Home() {
       if (data.tracks.length === 0) throw new Error("No tracks found in that playlist");
       setTracks(data.tracks);
       if (!count) setCount(String(data.tracks.length));
-      if (!artist) {
-        const counts = {};
-        for (const t of data.tracks) counts[t.artist] = (counts[t.artist] || 0) + 1;
-        const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-        if (top) setArtist(top[0]);
-      }
-      if (!date) {
-        setDate(
-          new Date()
-            .toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
-            .toUpperCase()
-        );
-      }
+      if (!date) setDate(new Date().toISOString().slice(0, 10));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -53,7 +46,7 @@ export default function Home() {
     }
   }
 
-  const output = tracks ? buildOutput({ count, artist, date, tracks }) : "";
+  const output = tracks ? buildOutput({ count, date, tracks }) : "";
 
   async function handleCopy() {
     await navigator.clipboard.writeText(output);
@@ -89,21 +82,10 @@ export default function Home() {
             />
           </label>
           <label style={styles.label}>
-            Artist name
+            Due date
             <input
               style={styles.input}
-              type="text"
-              placeholder="e.g. AESPA"
-              value={artist}
-              onChange={(e) => setArtist(e.target.value)}
-            />
-          </label>
-          <label style={styles.label}>
-            Date
-            <input
-              style={styles.input}
-              type="text"
-              placeholder="e.g. 29 JUN"
+              type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
