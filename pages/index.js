@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 function formatDate(isoDate) {
   if (!isoDate) return "";
@@ -22,11 +22,27 @@ export default function Home() {
   const [copied, setCopied] = useState(false);
   const [connected, setConnected] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(true);
+  const [playlists, setPlaylists] = useState(null);
+  const [loadingPlaylists, setLoadingPlaylists] = useState(false);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState(null);
+
+  const loadPlaylists = useCallback(() => {
+    setLoadingPlaylists(true);
+    fetch("/api/playlists")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.playlists) setPlaylists(data.playlists);
+      })
+      .finally(() => setLoadingPlaylists(false));
+  }, []);
 
   useEffect(() => {
     fetch("/api/status")
       .then((res) => res.json())
-      .then((data) => setConnected(data.connected))
+      .then((data) => {
+        setConnected(data.connected);
+        if (data.connected) loadPlaylists();
+      })
       .finally(() => setCheckingStatus(false));
 
     const params = new URLSearchParams(window.location.search);
@@ -36,10 +52,9 @@ export default function Home() {
     if (params.get("connected") || params.get("error")) {
       window.history.replaceState({}, "", window.location.pathname);
     }
-  }, []);
+  }, [loadPlaylists]);
 
-  async function handleFetch(e) {
-    e.preventDefault();
+  const fetchTracksFor = useCallback(async (url) => {
     setError("");
     setCopied(false);
     setLoading(true);
@@ -48,7 +63,7 @@ export default function Home() {
       const res = await fetch("/api/tracks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playlistUrl }),
+        body: JSON.stringify({ playlistUrl: url }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -57,13 +72,24 @@ export default function Home() {
       }
       if (data.tracks.length === 0) throw new Error("No tracks found in that playlist");
       setTracks(data.tracks);
-      if (!count) setCount(String(data.tracks.length));
-      if (!date) setDate(new Date().toISOString().slice(0, 10));
+      setCount((prev) => prev || String(data.tracks.length));
+      setDate((prev) => prev || new Date().toISOString().slice(0, 10));
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  function handleFetch(e) {
+    e.preventDefault();
+    fetchTracksFor(playlistUrl);
+  }
+
+  function handleSelectPlaylist(p) {
+    setSelectedPlaylistId(p.id);
+    setPlaylistUrl(p.url);
+    fetchTracksFor(p.url);
   }
 
   const output = tracks ? buildOutput({ count, date, tracks }) : "";
@@ -89,16 +115,63 @@ export default function Home() {
 
       {connected && <p style={styles.connectedNote}>✓ Connected to Spotify</p>}
 
+      {connected && (
+        <div style={styles.playlistSection}>
+          <div style={styles.playlistHeader}>
+            <span>Your playlists</span>
+            <button
+              type="button"
+              style={styles.copyButton}
+              onClick={loadPlaylists}
+              disabled={loadingPlaylists}
+            >
+              {loadingPlaylists ? "Loading..." : "Refresh"}
+            </button>
+          </div>
+
+          {playlists && playlists.length === 0 && !loadingPlaylists && (
+            <p style={styles.mutedText}>No playlists found on your account.</p>
+          )}
+
+          {playlists && playlists.length > 0 && (
+            <div style={styles.playlistGrid}>
+              {playlists.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => handleSelectPlaylist(p)}
+                  style={{
+                    ...styles.playlistCard,
+                    ...(selectedPlaylistId === p.id ? styles.playlistCardSelected : {}),
+                  }}
+                >
+                  {p.image ? (
+                    <img src={p.image} alt="" style={styles.playlistImage} />
+                  ) : (
+                    <div style={styles.playlistImagePlaceholder} />
+                  )}
+                  <span style={styles.playlistName}>{p.name}</span>
+                  <span style={styles.mutedText}>{p.trackCount} tracks</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <form onSubmit={handleFetch} style={styles.form}>
         <label style={styles.label}>
-          Spotify playlist URL
+          ...or paste a playlist URL directly
           <input
             style={styles.input}
             type="text"
             required
             placeholder="https://open.spotify.com/playlist/..."
             value={playlistUrl}
-            onChange={(e) => setPlaylistUrl(e.target.value)}
+            onChange={(e) => {
+              setPlaylistUrl(e.target.value);
+              setSelectedPlaylistId(null);
+            }}
           />
         </label>
 
@@ -198,6 +271,56 @@ const styles = {
     fontSize: "0.9rem",
     marginBottom: "1rem",
   },
+  playlistSection: { marginBottom: "1.5rem" },
+  playlistHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: "0.75rem",
+    fontSize: "0.9rem",
+  },
+  playlistGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+    gap: "0.75rem",
+    maxHeight: 360,
+    overflowY: "auto",
+    padding: "0.25rem",
+  },
+  playlistCard: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: "0.35rem",
+    padding: "0.6rem",
+    border: "1px solid #ddd",
+    borderRadius: 8,
+    background: "white",
+    cursor: "pointer",
+    textAlign: "left",
+    fontFamily: "inherit",
+  },
+  playlistCardSelected: {
+    border: "2px solid #1DB954",
+  },
+  playlistImage: {
+    width: "100%",
+    aspectRatio: "1 / 1",
+    objectFit: "cover",
+    borderRadius: 4,
+  },
+  playlistImagePlaceholder: {
+    width: "100%",
+    aspectRatio: "1 / 1",
+    borderRadius: 4,
+    background: "#eee",
+  },
+  playlistName: {
+    fontSize: "0.85rem",
+    fontWeight: 600,
+    lineHeight: 1.2,
+  },
+  mutedText: { fontSize: "0.75rem", color: "#777" },
   error: { color: "#c0392b", marginTop: "1rem" },
   outputBlock: { marginTop: "2rem" },
   outputHeader: {
